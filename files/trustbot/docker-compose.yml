@@ -3,7 +3,7 @@ services:
     image: openmrsinfra/trustbot:latest
     restart: always
     ports:
-      - "8086:8080"
+      - "127.0.0.1:8086:8080"
     env_file:
       - .env
     environment:
