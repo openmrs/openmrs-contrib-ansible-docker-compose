@@ -59,7 +59,7 @@ x-hermes-agent: &hermes-agent
   cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, KILL, SETGID, SETUID]
   command: ["gateway", "run"]
   networks: [agents, workspaces]
-  environment:
+  environment: &hermes-agent-environment
     HERMES_UID: ${HERMES_UID:-10000}
     HERMES_GID: ${HERMES_GID:-10000}
     # Hermes' file tools only write under this path; they run in the workspace, hence its /work.
@@ -93,6 +93,8 @@ x-workspace: &workspace
     GIT_COMMITTER_NAME: ${GIT_BOT_NAME:-}
     GIT_COMMITTER_EMAIL: ${GIT_BOT_EMAIL:-}
   mem_limit: 4g
+  # Chromium keeps shared memory in /dev/shm; Docker's 64 MB default makes pages crash.
+  shm_size: 1g
   cpus: 2
   pids_limit: 4096
   healthcheck:
@@ -414,6 +416,60 @@ services:
       # Emptied whenever the workspace resets.
       - /work
 
+  # Reviews pull requests. Its settings (hermes/reviewer/config.yaml) are merged over the shared
+  # config.yaml; its github-review plugin, in the image, turns each GitHub webhook event into a Kanban
+  # task and posts one COMMENT review per task.
+  agent-reviewer:
+    <<: *hermes-agent
+    depends_on:
+      litellm:
+        condition: service_healthy
+      workspace-reviewer:
+        condition: service_healthy
+        restart: true
+    environment:
+      <<: *hermes-agent-environment
+      # Each review's directory, /work/kanban/<task id>, a path in both containers.
+      HERMES_KANBAN_WORKSPACES_ROOT: /work/kanban
+    volumes:
+      - type: volume
+        source: agents-data
+        target: /opt/data
+        volume:
+          subpath: reviewer
+      - type: volume
+        source: agents-data
+        target: /opt/data/.env
+        read_only: true
+        volume:
+          subpath: reviewer/.env
+      - ./hermes/souls/reviewer.md:/opt/data/SOUL.md:ro
+      - ./hermes/config.yaml:/opt/data/config.yaml:ro
+      - ./hermes/reviewer/config.yaml:/etc/hermes/config.yaml:ro
+    # GitHub's webhooks (the github-pr route in hermes/reviewer/config.yaml), through the host's
+    # HTTPS reverse proxy.
+    ports: ["127.0.0.1:8644:8644"]
+
+  # Builds and tests untrusted PRs, so it has its own cache (reviewer-cache), and more memory for
+  # concurrent builds and browsers.
+  workspace-reviewer:
+    <<: *workspace
+    environment:
+      <<: *workspace-environment
+      WORKSPACE_IDLE_MINUTES: "10"
+      WORKSPACE_KEEP_FILES: "false"
+    mem_limit: 6g
+    volumes:
+      - type: volume
+        source: workspace-config
+        target: /config
+        read_only: true
+        volume:
+          subpath: reviewer
+      - reviewer-cache:/cache
+      # Emptied whenever the workspace resets.
+      - /work
+
 networks:
   agents: {}
   litellm-db:
@@ -437,6 +493,8 @@ volumes:
   onyx-opensearch-data: {}
   # Maven, npm, Yarn, pnpm, and Corepack caches, shared by every workspace and kept across resets.
   workspace-cache: {}
+  # The same caches for workspace-reviewer only, which builds untrusted pull requests.
+  reviewer-cache: {}
   # Per agent: its workspace's SSH keys and LiteLLM key.
   workspace-config: {}
   # One subdirectory per agent (its Hermes home, including .env). Only the admin container mounts

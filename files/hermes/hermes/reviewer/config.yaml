@@ -1,0 +1,68 @@
+# The reviewer's managed scope: Hermes merges this file, mounted read-only at /etc/hermes/config.yaml,
+# key by key over the shared hermes/config.yaml. Only the reviewer mounts it.
+
+agent:
+  # Interactive /pr-review runs take a median of 26 model calls and up to about 130 with subagents.
+  # The reviewer has no subagents and starts each review in an empty directory, so it needs more.
+  max_turns: 150
+# Each review is a one-shot `hermes chat -q` process, whose exit ends a background review before
+# it can save anything, so reviews save memories and skills themselves (the memory and skills
+# toolsets below).
+auxiliary:
+  background_review:
+    enabled: false
+# Without this, a route whose toolsets name no MCP server gets every enabled one. The route also
+# lists no_mcp.
+mcp_servers:
+  atlassian_read: {enabled: false}
+  atlassian_jira_write: {enabled: false}
+  atlassian_confluence_write: {enabled: false}
+  onyx_search: {enabled: false}
+plugins:
+  enabled: [github-review]
+# With tool search on, plugin tools (post_pr_review) are offered to the model only through its
+# tool_call bridge. The reviewer has few tools.
+tools:
+  tool_search:
+    enabled: "off"
+# Reviews run as Kanban tasks: the github-review plugin turns each webhook event into a task, and the
+# gateway's dispatcher runs it as a worker, a separate Hermes run with the `cli` toolsets (and the
+# Kanban tools that finish its task). Workers share the workspace, each in its own directory.
+platform_toolsets:
+  cli: [terminal, file, memory, skills, github_review, no_mcp]
+kanban:
+  dispatch_profiles: [default]
+  # Reviews that run at once, each with its own builds in the workspace and its own model calls.
+  max_in_progress: 3
+  # The plugin's tasks go straight to a worker: no LLM splits them, and no review run checks them.
+  auto_decompose: false
+  review_dispatch: false
+platforms:
+  webhook:
+    enabled: true
+    extra:
+      routes:
+        github-pr:
+          events: [pull_request]
+          # No route secret: falls back to WEBHOOK_SECRET.
+          filters:
+            - field: action
+              in: [opened, ready_for_review, synchronize]
+            - field: pull_request.draft
+              equals: false
+            - field: pull_request.user.type
+              not_equals: Bot
+            - field: repository.full_name
+              in: [openmrs/openmrs-esm-patient-chart, openmrs/openmrs-esm-patient-management, openmrs/openmrs-core]
+          # A pull request's events make one task, for the newest, once it has had none for 15 minutes
+          # (or an hour after the first). Waiting events are in memory: a restart sends them at once, a
+          # hard kill loses them.
+          coalesce:
+            key: "{repository.full_name}#{pull_request.number}"
+            window_seconds: 900
+            max_wait_seconds: 3600
+          # The github-review plugin queues the review and skips this route's agent run. Should the
+          # plugin fail to load, the run that starts instead has no tools.
+          toolsets: [no_mcp]
+          deliver: log
+          prompt: "A pull request event arrived, but the github-review plugin did not queue it. Answer only: not queued."
