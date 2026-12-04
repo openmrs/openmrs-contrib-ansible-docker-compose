@@ -78,6 +78,13 @@ rate_limiting:
     max_requests: 10
     window_seconds: 60
 
+  # Admin log-level endpoint: max requests per window per source IP.
+  # Generous by default since this is operator-only, far lower-volume
+  # than the webhook/Slack surfaces above.
+  admin_log_level:
+    max_requests: 30
+    window_seconds: 60
+
 # -----------------------------------------------------------------------------
 # Logging
 # -----------------------------------------------------------------------------
