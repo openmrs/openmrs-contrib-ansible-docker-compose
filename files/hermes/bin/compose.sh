@@ -26,7 +26,7 @@ fi
 
 compose() {
   # shellcheck disable=SC2086 # compose_cmd may be two words ("docker compose")
-  $compose_cmd --project-directory "$root" -f "$root/compose.yaml" "$@"
+  $compose_cmd --project-directory "$root" -f "$root/compose.yml" "$@"
 }
 
 # Compose allocates a TTY by default; -T is needed when input or output is redirected, so piped

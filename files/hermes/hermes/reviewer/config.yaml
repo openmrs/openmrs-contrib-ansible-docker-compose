@@ -53,13 +53,13 @@ platforms:
             - field: pull_request.user.type
               not_equals: Bot
             - field: repository.full_name
-              in: [openmrs/openmrs-esm-patient-chart, openmrs/openmrs-esm-patient-management, openmrs/openmrs-core]
-          # A pull request's events make one task, for the newest, once it has had none for 15 minutes
+              in: [openmrs/openmrs-esm-patient-chart, openmrs/openmrs-esm-patient-management]
+          # A pull request's events make one task, for the newest, once it has had none for 6 minutes
           # (or an hour after the first). Waiting events are in memory: a restart sends them at once, a
           # hard kill loses them.
           coalesce:
             key: "{repository.full_name}#{pull_request.number}"
-            window_seconds: 900
+            window_seconds: 360
             max_wait_seconds: 3600
           # The github-review plugin queues the review and skips this route's agent run. Should the
           # plugin fail to load, the run that starts instead has no tools.
