@@ -20,13 +20,12 @@
 rules:
 
   # ---------------------------------------------------------------------------
-  # Automatically grant community edit access when a user reaches
-  # Discourse Trust Level 2, via the "trusted" Discourse Workflow (its
-  # HTTP action step POSTs here with X-Discourse-Workflow: trusted).
-  # Any workflow name a rule references here is accepted — there is no
-  # single hardcoded name.
+  # Automatically grant community edit access when the Discourse
+  # "trusted" Workflow is triggered (its HTTP action step POSTs  here
+  # with X-Discourse-Workflow: trusted). Any workflow name a rule
+  # references here is accepted — there is no single hardcoded name.
   # ---------------------------------------------------------------------------
-  - name: "Grant community edit access (Discourse TL2)"
+  - name: "Grant community edit access"
     enabled: true
     triggers:
       - type: workflow
@@ -69,13 +68,12 @@ rules:
   #         - confluence-users
 
   # ---------------------------------------------------------------------------
-  # Automatically revoke community edit access when a user's trust level
-  # drops from 2 or higher to 0 or 1, via the "untrusted" Discourse
-  # Workflow (its HTTP action step POSTs here with
-  # X-Discourse-Workflow: untrusted). Mirrors the "trusted" grant rule
-  # above.
+  # Automatically revoke community edit access when Discourse's 
+  # "untrusted" Workflow is triggered (its HTTP action step POSTs here
+  # with X-Discourse-Workflow: untrusted). Any workflow name a rule
+  # references here is accepted — there is no single hardcoded name.
   # ---------------------------------------------------------------------------
-  - name: "Revoke community edit access (Discourse TL drop)"
+  - name: "Revoke community edit access"
     enabled: true
     triggers:
       - type: workflow
